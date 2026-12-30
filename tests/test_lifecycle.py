@@ -30,9 +30,8 @@ class LifecyclePreflightTests(unittest.TestCase):
                 result = lifecycle.up(SimpleNamespace(check=True, debug=False))
         self.assertEqual(result, 1)
         run.assert_not_called()
-        report.assert_called_once()
-        self.assertIn("PROPOSED ACTION PLAN", report.call_args.args[0])
-        self.assertIn("Missing modules: rich", report.call_args.args[0])
+        # --check performs no writes, including no report file.
+        report.assert_not_called()
 
     def test_report_never_overwrites_existing_default(self):
         with tempfile.TemporaryDirectory() as temp:

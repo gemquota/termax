@@ -8,25 +8,39 @@ def entries(path):
         try: rows.append((p,p.lstat()))
         except OSError: pass
     return sorted(rows,key=lambda x:(not stat.S_ISDIR(x[1].st_mode),x[0].name.casefold()))
+# Subclasses ValueError/OSError so existing callers' except clauses still work.
+class TransferError(ValueError,OSError):
+    """Partial transfer: carries completed/failed/remaining for honest reporting."""
+    def __init__(self,completed,failed,remaining,cause):
+        self.completed=list(completed); self.failed=failed; self.remaining=list(remaining)
+        super().__init__(
+            f"transfer incomplete: {len(self.completed)} completed, "
+            f"1 failed ({failed}: {cause}), {len(self.remaining)} not attempted")
+        self.__cause__=cause
+
 def transfer(sources,destination,move=False):
     destination=Path(destination).resolve()
     if not destination.is_dir(): raise ValueError("destination is not a directory")
-    done=[]
-    for raw in sources:
-        src=Path(raw)
-        if src.is_symlink(): raise ValueError("symlink transfers are refused")
-        if not src.exists(): raise FileNotFoundError(src)
-        target=destination/src.name
-        if target.exists() or target.is_symlink(): raise FileExistsError(target)
-        if src.is_dir():
-            try: destination.relative_to(src.resolve()); raise ValueError("cannot transfer a directory into itself")
-            except ValueError as e:
-                if str(e).startswith("cannot transfer"): raise
-            if move: shutil.move(str(src),str(target))
-            else: shutil.copytree(src,target,symlinks=True)
-        elif move: shutil.move(str(src),str(target))
-        else: shutil.copy2(src,target,follow_symlinks=False)
-        done.append(target)
+    sources=list(sources); done=[]
+    for index,raw in enumerate(sources):
+      try:
+          src=Path(raw)
+          if src.is_symlink(): raise ValueError("symlink transfers are refused")
+          if not src.exists(): raise FileNotFoundError(src)
+          target=destination/src.name
+          if target.exists() or target.is_symlink(): raise FileExistsError(target)
+          if src.is_dir():
+              try: destination.relative_to(src.resolve()); raise ValueError("cannot transfer a directory into itself")
+              except ValueError as e:
+                  if str(e).startswith("cannot transfer"): raise
+              if move: shutil.move(str(src),str(target))
+              else: shutil.copytree(src,target,symlinks=True)
+          elif move: shutil.move(str(src),str(target))
+          else: shutil.copy2(src,target,follow_symlinks=False)
+          done.append(target)
+      except Exception as e:
+          if not done and index==len(sources)-1: raise  # nothing partial: preserve original error
+          raise TransferError(done,raw,sources[index+1:],e) from e
     return done
 def preview(path):
     chafa=shutil.which("chafa")

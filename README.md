@@ -36,8 +36,8 @@ Every command has a full name and a short alias. Both forms behave identically.
 ## Bootstrap and maintenance
 
 - `tx new`: full setup by default; supports `--minimal`, `--full`, `--check`, and `--debug`.
-- `tx up`: automatically runs preflight, updates native Termux packages, repairs the native Zsh stack, maintains Debian apt packages and its separate TERMAX Python venv, repairs the Debian Zsh stack, performs final audits in both environments, and writes `~/termax-report.txt`.
-- `tx up --check`: read-only preflight for native Termux packages, Debian apt equivalents, Python modules, and Zsh components in both environments. It prints and reports the proposed maintenance plan without applying changes.
+- `tx up`: automatically runs preflight, installs missing manifest packages (broad OS upgrades only with explicit `tx up --upgrade-os`), repairs the native Zsh stack, maintains Debian apt packages and its separate TERMAX Python venv, repairs the Debian Zsh stack, performs final audits in both environments, and writes `~/termax-report.txt`.
+- `tx up --check`: read-only preflight (writes nothing, not even a report) for native Termux packages, Debian apt equivalents, Python modules, and Zsh components in both environments. It prints and reports the proposed maintenance plan without applying changes.
 - `tx up --debug`: same maintenance workflow with detailed command output.
 - Safe package updates and missing-manifest-package installs are automatic. TERMAX does not silently remove packages or overwrite personal configuration.
 - Reports are never silently overwritten. If the default report exists, TERMAX offers a timestamped filename or another path.

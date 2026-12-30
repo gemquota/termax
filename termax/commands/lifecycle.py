@@ -60,6 +60,8 @@ def _proot_run(mode, debug=False, stream=True, minimal=False):
         env["TERMAX_DEBUG"] = "1"
     if minimal:
         env["TERMAX_MINIMAL"] = "1"
+    if os.environ.get("TERMAX_UPGRADE_OS") == "1":
+        env["TERMAX_UPGRADE_OS"] = "1"
     command = [
         "proot-distro", "login", "debian",
         "--bind", f"{ROOT}:/mnt/termax-source", "--",
@@ -69,6 +71,8 @@ def _proot_run(mode, debug=False, stream=True, minimal=False):
         command.append("TERMAX_DEBUG=1")
     if minimal:
         command.append("TERMAX_MINIMAL=1")
+    if os.environ.get("TERMAX_UPGRADE_OS") == "1":
+        command.append("TERMAX_UPGRADE_OS=1")
     command += [
         "/bin/bash", "--noprofile", "--norc",
         "/mnt/termax-source/termax/proot-bootstrap.sh", mode,
@@ -266,7 +270,7 @@ def up(args):
         "",
         "PROPOSED ACTION PLAN",
         "1. Refresh Termux package indexes.",
-        "2. Upgrade installed Termux packages.",
+        "2. " + ("Upgrade installed Termux/Debian packages (explicit --upgrade-os)." if getattr(args, "upgrade_os", False) else "Skip broad OS package upgrades (pass --upgrade-os to opt in)."),
         "3. Install missing packages from the TERMAX manifest.",
         "4. Refresh declared Python dependencies.",
         "5. Repair/update Oh My Zsh, Powerlevel10k and managed plugins.",
@@ -287,11 +291,10 @@ def up(args):
             debian_check_status = _proot_run("check", debug=args.debug, stream=True)
         else:
             print("Debian proot is not ready.")
-        lines += ["", "MODE: read-only check",
-                  f"Debian read-only audit: {'passed' if debian_check_status == 0 else 'failed or unavailable'}",
-                  "No changes applied in either environment."]
-
-        _write_report(lines)
+        # --check performs no writes at all, including no report file.
+        print("MODE: read-only check")
+        print(f"Debian read-only audit: {'passed' if debian_check_status == 0 else 'failed or unavailable'}")
+        print("No changes applied in either environment; no report written.")
         return 1 if missing or missing_modules or missing_shell_preflight or debian_check_status else 0
     failures = []
     print("Running the unified native Termux + Debian proot maintenance workflow...")
@@ -299,6 +302,9 @@ def up(args):
     env = os.environ.copy()
     if args.debug:
         env["TERMAX_DEBUG"] = "1"
+    if getattr(args, "upgrade_os", False):
+        env["TERMAX_UPGRADE_OS"] = "1"
+        os.environ["TERMAX_UPGRADE_OS"] = "1"
     if _run(["bash", str(bootstrap)], debug=args.debug, env=env, stream=True):
         failures.append("dual-environment bootstrap/maintenance")
     final_missing = [p for p in packages if not _package_state(p)]

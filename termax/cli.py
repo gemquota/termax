@@ -32,6 +32,8 @@ def _parser():
             q.set_defaults(module="termax.commands.lifecycle", function="new")
         elif name == "up":
             q.add_argument("--check", action="store_true")
+            q.add_argument("--upgrade-os", action="store_true",
+                           help="also run broad Termux/Debian package upgrades (opt-in)")
             q.add_argument("--debug", action="store_true")
             q.set_defaults(module="termax.commands.lifecycle", function="up")
         elif name == "ask":

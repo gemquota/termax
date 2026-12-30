@@ -41,7 +41,11 @@ fi
 echo
 echo "[1/6] Updating native Termux..."
 if ! pkg update -y; then echo "ERROR: pkg update failed"; exit 1; fi
-if ! pkg upgrade -y; then echo "ERROR: pkg upgrade failed"; exit 1; fi
+if [[ "${TERMAX_UPGRADE_OS:-0}" == "1" ]]; then
+  if ! pkg upgrade -y; then echo "ERROR: pkg upgrade failed"; exit 1; fi
+else
+  echo "Skipping broad Termux package upgrade (opt in with tx up --upgrade-os)."
+fi
 
 echo
 echo "[2/6] Installing native Termux packages (${#packages[@]} requested)..."

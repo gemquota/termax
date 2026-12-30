@@ -32,8 +32,12 @@ echo "============================================================"
 if [[ "$MODE" != "check" ]]; then
   echo "[1/5] Refreshing Debian package indexes..."
   if ! apt-get update; then FAILED+=("Debian apt update"); fi
-  echo "[2/5] Upgrading installed Debian packages..."
-  if ! apt-get upgrade -y; then FAILED+=("Debian apt upgrade"); fi
+  if [[ "${TERMAX_UPGRADE_OS:-0}" == "1" ]]; then
+    echo "[2/5] Upgrading installed Debian packages (explicit opt-in)..."
+    if ! apt-get upgrade -y; then FAILED+=("Debian apt upgrade"); fi
+  else
+    echo "[2/5] Skipping broad Debian package upgrade (opt in with tx up --upgrade-os)."
+  fi
 else
   echo "[1/5] Read-only Debian package inspection..."
 fi

@@ -2,6 +2,10 @@ import hashlib, io, json, os, tarfile, tempfile, time
 from pathlib import Path, PurePosixPath
 
 SAFE=(".zshrc",".p10k.zsh",".gitconfig",".config/starship.toml",".config/zellij/config.kdl",".termux/termux.properties",".local/bin/combine-project",".local/bin/weather")
+MAX_MANIFEST_BYTES=256_000
+MAX_ENTRIES=64
+MAX_FILE_BYTES=2_000_000
+MAX_TOTAL_BYTES=8_000_000
 DENY={".ssh",".gnupg",".pki","history","hosts.yml",".env",".env.local","id_rsa","id_ed25519","credentials.json"}
 
 def safe_path(value):
@@ -36,15 +40,29 @@ def backup(args):
 def load(path):
     with tarfile.open(path,"r:gz") as tf:
         members=tf.getmembers(); names=[m.name for m in members]
+        if len(members)>MAX_ENTRIES+1: raise ValueError("too many archive entries")
         if len(names)!=len(set(names)): raise ValueError("duplicate archive members")
         by={m.name:m for m in members}
         if "manifest.json" not in by or not by["manifest.json"].isfile(): raise ValueError("manifest missing")
+        if by["manifest.json"].size>MAX_MANIFEST_BYTES: raise ValueError("manifest too large")
         manifest=json.load(tf.extractfile(by["manifest.json"]))
-        if manifest.get("schema")!=1: raise ValueError("unsupported schema")
+        if not isinstance(manifest,dict) or manifest.get("schema")!=1: raise ValueError("unsupported schema")
+        files=manifest.get("files",[])
+        if not isinstance(files,list) or len(files)>MAX_ENTRIES: raise ValueError("too many manifest entries")
+        # Validate sizes from headers before extracting anything.
+        total=0; seen=set()
+        for item in files:
+            if not isinstance(item,dict): raise ValueError("invalid manifest entry")
+            rel=str(safe_path(item["path"]))
+            if rel in seen: raise ValueError("duplicate manifest entry")
+            seen.add(rel)
+            m=by.get("payload/"+rel)
+            if not m or not m.isfile() or m.size>MAX_FILE_BYTES: raise ValueError("missing/unsafe payload")
+            total+=m.size
+            if total>MAX_TOTAL_BYTES: raise ValueError("archive payload too large in aggregate")
         result={}
-        for item in manifest.get("files",[]):
-            rel=str(safe_path(item["path"])); m=by.get("payload/"+rel)
-            if not m or not m.isfile() or m.size>2_000_000: raise ValueError("missing/unsafe payload")
+        for item in files:
+            rel=str(safe_path(item["path"])); m=by["payload/"+rel]
             data=tf.extractfile(m).read()
             if len(data)!=item["size"] or digest(data)!=item["sha256"]: raise ValueError("hash/size mismatch")
             result[rel]=(data,int(item.get("mode",0o600))&0o777)
@@ -82,9 +100,14 @@ def restore(args):
             old[rel]=(p.read_bytes(),p.stat().st_mode&0o777)
     rollback=home/(".termax-rollback-"+stamp+".tar.gz")
     with tarfile.open(rollback,"w:gz") as tf:
+        entries=[]
         for rel,(data,mode) in old.items():
             info=tarfile.TarInfo("payload/"+rel); info.size=len(data); info.mode=mode
             tf.addfile(info,io.BytesIO(data))
+            entries.append({"path":rel,"sha256":digest(data),"size":len(data),"mode":mode})
+        # Manifest included so the snapshot restores via the normal load path.
+        raw=json.dumps({"schema":1,"files":entries},indent=2).encode()
+        info=tarfile.TarInfo("manifest.json"); info.size=len(raw); tf.addfile(info,io.BytesIO(raw))
     done=[]
     try:
         for rel,(data,mode) in payload.items():
